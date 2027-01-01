@@ -10,7 +10,7 @@
 
 **STATUS: WORK-IN-PROGRESS** — 还不到 A。下面任何一条还在，就不是终审，也不是 A。
 
-- 多数断言的到期日在 2027 及以后。全表没有终分。2026Q4 的两条记录窗口都还开着：C19 miss 到 2026-12-31，C15 partial 到 2027-06-30。
+- 多数断言的到期日在 2027 及以后。全表没有终分。2026Q4 两条记录均写于 2026-10-24。C19 的窗口已于 2026-12-31 结束，原始 miss 暂记未自动转成终判。C15 的窗口到 2027-06-30，原始 partial 仍是中间记录。
 - 单人审计。`interrater/` 已预注册，没有真人判定者的数据，一致性还没测。
 - C10 要求至少 12 名被试。仪器在，数据不在。这是证据未收集，不是 miss。
 - 可迁移的部分写在 `METHOD.md`（七道闸门）。这不是一个可安装的通用库：没有第二个语料，没有对外 API。
@@ -50,6 +50,8 @@ python3 audit.py score      # 有 data/scores/ 就打印，并标明非终判
 ## 五条核心纪律
 
 **① 预注册封存。** 阈值写完后生成 sha256，`audit.py verify` 会拦住任何事后修改。已经发生过一次：修正 C10 的折算系数时闸门正确报 FAIL，最终走「明示修正 + 归档旧封存 + 重封存」。封存的价值不在于不许改，在于**改了必须留痕**。
+
+**①b fail-closed（封存门禁）。** `audit.py verify` 是**fail-closed**：封存一致性 FAIL 时**拒绝放行**，断言表在封存后被修改必须走「明示修正 + 归档 + 重封存」，不能悄悄改完直接推。同理 CI 第 5 条 `interrater/PREREG.sha256` 在看数据之后改分析计划会被**拦截**。详见 `bench/README.md`。
 
 **② 区分「没判」与「判错」。** C24 因为无法操作化而被**排除**而非降级——改写不是审计，分母 24→23。C01 的证据源可能到期时已停更，设了 F3 规则：证据缺失最多判 partial，不能记 miss。脚本层面为此修过 bug：原来把任何非 hit 都算进 miss 桶。
 
@@ -117,6 +119,27 @@ python interrater/selftest_pipeline.py                            # 判别力自
 ```
 
 依赖：`pyyaml`（`requirements.txt`）。C10 实证包的完整功能另需 `tiktoken`、`faster-whisper`、`piper-tts`，见 `c10/requirements.txt`。那些不进离线审计路径，也不进 CI 的判定检查。
+
+### 本地重放 CI（复算）
+
+CI 的十条检查可本地一次性重放（2026-11-01 实测全部 PASS；`ruff` 需 `pip install ruff`）：
+
+```bash
+python audit.py validate                                   # ① 断言解析  → "结构校验: PASS 断言 24 条"
+python audit.py verify                                     # ② 封存一致  → "封存一致性: PASS"
+python audit.py brief                                      # ③ 待锁定清单 → 0 条
+python deadlines.py --write && git diff --exit-code data/schedule.md   # ④ 台历防漂移
+cd interrater && sha256sum -c PREREG.sha256                # ⑤ 预注册完整性
+python interrater/kappa.py --selftest                      # ⑥ 一致性统计自测 → "自测 全部通过"
+python interrater/packet_gen.py --n 12 --seed 20261025 --strict  # ⑦ 判定包生成（生成含 _map.json 的新包）
+python interrater/selftest_pipeline.py <最新包路径>         # ⑧ 判别力自测 → "PASS（流程能显示分化）"
+python -m py_compile audit.py deadlines.py interrater/*.py c10/scripts/*.py   # ⑨ 语法
+ruff check --select F821,F811,F401 audit.py deadlines.py interrater/ c10/scripts/  # ⑩ 静态
+```
+
+> **顺序敏感**：⑧ 的 `selftest_pipeline.py` 默认取 `packets/` 里最新包，而最新包必须含 `_map.json`（由 ⑦ 生成）。`_map.json` 是盲判期的私有映射（gitignore），**不会随仓库分发**——所以直接跑 ⑧ 而没先跑 ⑦ 会报 `FileNotFoundError: _map.json`，这是设计而非缺陷。CI 按 ⑦→⑧ 顺序执行，本地重放请保持同序。
+>
+> ⑧ 输出是**合成判定者**（SYNTHETIC 头标），用于验证实验设计有判别力，**不代表人类判定结论**。
 
 ## CI
 
@@ -189,3 +212,40 @@ python interrater/selftest_pipeline.py                            # 判别力自
 ## 许可
 
 代码 MIT（`LICENSE`）；文档与数据 CC BY 4.0（`LICENSE-DOCS.md`）。原文不在此仓库内，其版权归原作者；`claims.yaml` 中的简短摘录仅用于定位与核对，同样不受本仓库许可约束。
+
+## 验收标准与复算
+
+本仓判为合格的条件是 `python3 eval/run_cases.py` 通过率必须为 100%（20/20），且 `make eval` 退出码必须为 0；任何一条失败即判为不合格。题库本身必须能被反证：`python3 eval/run_cases.py --selftest` 必须变红（19/20，退出码仍为 0），全绿则说明这套题是装饰。
+
+| axis | 条数 | 判什么 |
+|---|---|---|
+| `claims/schema` | 2 | 断言条数（24）与 `audit.REQUIRED` 12 字段是否齐全 |
+| `claims/exclusion` | 2 | 排除集合（C24）与计分分母（23） |
+| `deadlines/table` | 2 | 2027-12-31 集中到期 12 条、到期日去重后 6 个 |
+| `deadlines/render` | 1 | 台历首行统计句逐字一致 |
+| `audit/seal` | 3 | `claims_sha256` 一致、`verify` 退出码 0、无原文时 PDF 摘要为 `None` |
+| `audit/validate` | 2 | `validate` 退出码 0、`in_range` 区间正则的接受与拒绝 |
+| `audit/score` | 2 | `score` 退出码 0、报告里「计分条数: 2」 |
+| `scores/tally` | 2 | 2026Q4 的 C15 `partial_credit=0.5`、hit 计数 0 |
+| `kappa/stats` | 2 | 完全一致时 kappa=1.0、0.6 落在 moderate 档 |
+| `interrater/packet` | 1 | 分层抽样 seed=7 抽 12 条的实际条数 |
+| `audit/raises` | 1 | 缺文件时 `load_yaml` 抛 `FileNotFoundError` |
+
+三条命令（在仓库根执行）：
+
+```bash
+python3 eval/run_cases.py                 # 20/20
+python3 eval/run_cases.py --selftest      # 19/20，证明题库会红
+make eval                                 # run_cases + interrater/kappa.py --selftest，rc=0
+```
+
+**复算。** 每题的 `verify` 就是复算代码：`expr` 直接 import 本仓模块（`audit`、`deadlines`、`interrater.kappa`、`interrater.packet_gen`）真调 API，期望值是当前数据下实跑出来的数；`raises` 断言异常类型。`python3 eval/run_cases.py --save` 会把逐题结果写成 `eval/run-report.json`（`total/passed/failed/failed_by_axis/results`），该文件可随时由上述命令重建，不是手写产物。
+
+**失败归因。** 脚本按 `axis` 聚合失败项，输出形如：
+
+```
+失败归因（按 axis）：
+  claims/schema: 1 条 —— SA-01
+```
+
+即先看是哪一类（数据/封存/校验/评分/一致性/抽样），再看具体 case id；`--json` 可拿到同样的 `failed_by_axis` 结构，便于接 CI 注释。

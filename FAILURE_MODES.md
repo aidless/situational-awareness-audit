@@ -32,7 +32,7 @@
 
 到期日未到的记录一律打印为**非终判**。评分文件里在到期日前写上 `final: true`（布尔或字符串 `"true"`），或把 `window_open` 设为 false，`drift` 会 FAIL。过了到期日也不会自动升级为终判：没有明确的 final 标记就一直是非终判。
 
-当前 `data/scores/2026Q4.json` 仍是窗口内记录：C19 miss（到期 2026-12-31），C15 partial（到期 2027-06-30）。两条都还开着窗口。本仓库不删除这两条，也不把它们改写成终判。若窗口内确实要改判，新记录必须带 `revision_note`，旧判定留在 git 历史里。
+当前 `data/scores/2026Q4.json` 仍是窗口内记录：C19 miss（到期 2026-12-31），C15 partial（到期 2027-06-30）。记录时两条窗口都开着。C19 的截止日已过，仍须按原协议确认终判。本仓库不删除这两条，也不把它们改写成终判。若窗口内确实要改判，新记录必须带 `revision_note`，旧判定留在 git 历史里。
 
 证据缺失时，协议允许人把它写成 partial（F3：最多 partial，不得 miss）。脚本**不会**自动把 `unavailable` 升级成 partial。要记 partial，就在评分文件里写 `partial`。
 

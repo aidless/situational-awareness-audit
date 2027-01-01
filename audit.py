@@ -671,7 +671,7 @@ def cmd_score(doc, today=None):
     n = h + p_ + m
     if n:
         print(
-            f"\n本窗口计入分母的条目: {n}  hit {h}  partial {p_}  miss {m}  "
+            f"\n本窗口计分条数: {n}  hit {h}  partial {p_}  miss {m}  "
             f"(partial 按 0.5 折是报告惯例: {(h + 0.5 * p_) / n:.0%}, 不是终分)"
         )
     else:

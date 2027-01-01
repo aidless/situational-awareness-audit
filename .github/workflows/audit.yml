@@ -62,16 +62,21 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # push 上的 trail 要能看到推送前的提交。仓库很小。
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
           cache: pip
@@ -93,15 +98,12 @@ jobs:
 
       - name: ⑤ 相对基线的留痕
         if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch --no-tags origin "${{ github.base_ref }}"
-            python audit.py trail --against "origin/${{ github.base_ref }}"
-          elif [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            python audit.py trail --against "${{ github.event.before }}"
-          else
-            python audit.py trail --against "0000000000000000000000000000000000000000"
-          fi
+          # Full checkout makes both base commits available without a mutable ref.
+          python audit.py trail --against "${PR_BASE:-$BEFORE}"
 
       - name: ⑥ C10 判定器自测
         run: python c10/scripts/analyze.py --self-test
