@@ -9,6 +9,6 @@
 
 tiktoken>=0.14.0        # o200k_base 折算系数实测(token_coef.py / probe.py)
 # PyAV 19 rejects the metadata_errors argument used by faster-whisper 1.2.1.
-av==16.1.0; python_version >= "3.10" and python_version < "3.15"
+av==17.1.0; python_version >= "3.10" and python_version < "3.15"
 faster-whisper>=1.2.1  # ASR 转写校准(calibrate_asr.py)，仅校准用，采集不依赖
 piper-tts>=1.9.3       # 合成校准音频用；无它也可用任何 TTS 或真人朗读
